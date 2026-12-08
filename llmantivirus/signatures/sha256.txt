@@ -1,0 +1,8 @@
+# Known-malicious SHA-256 hashes, one per line ("<sha256>  # note").
+# Any file matching an entry here is treated as a confirmed threat and
+# quarantined without asking the LLM.
+#
+# Add your own in ~/.config/llmantivirus/blocklist.txt (same format), or import a
+# feed such as abuse.ch MalwareBazaar's macOS export.
+#
+# The EICAR test file is detected by content, so it needs no entry here.

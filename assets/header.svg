@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 380" width="1280" height="380" role="img" aria-label="llmantivirus: an antivirus with a brain. It hunts malware, contains it, and tells you exactly what it did.">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#070b16"/>
+      <stop offset="1" stop-color="#101a30"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#3ecf8e"/>
+      <stop offset="1" stop-color="#5b9cff"/>
+    </linearGradient>
+    <linearGradient id="shieldStroke" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5bf0a8"/>
+      <stop offset="1" stop-color="#4c7dff"/>
+    </linearGradient>
+    <linearGradient id="shieldFill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#12233a"/>
+      <stop offset="1" stop-color="#0b1426"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#3ecf8e" stop-opacity=".35"/>
+      <stop offset="1" stop-color="#3ecf8e" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="scan" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5bf0a8" stop-opacity="0"/>
+      <stop offset=".85" stop-color="#5bf0a8" stop-opacity=".28"/>
+      <stop offset="1" stop-color="#9dffd0" stop-opacity=".9"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#1a2440" stroke-width="1"/>
+    </pattern>
+    <clipPath id="card"><rect width="1280" height="380" rx="28"/></clipPath>
+    <clipPath id="shieldClip">
+      <path d="M230 62 L330 100 V190 C330 262 288 306 230 330 C172 306 130 262 130 190 V100 Z"/>
+    </clipPath>
+    <style>
+      .title { font: 700 68px ui-sans-serif, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; letter-spacing: -1.5px; }
+      .tag { font: 400 22px ui-sans-serif, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #a3adc8; }
+      .mono { font: 500 16.5px ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
+      .pill { font: 600 13px ui-sans-serif, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #c9d2ea; letter-spacing: .4px; }
+      .line { opacity: 0; animation: show 9s infinite; }
+      .l2 { animation-delay: .7s; } .l3 { animation-delay: 1.4s; } .l4 { animation-delay: 2.1s; }
+      @keyframes show { 0% { opacity: 0; } 4% { opacity: 1; } 88% { opacity: 1; } 96% { opacity: 0; } 100% { opacity: 0; } }
+      .sweep { animation: sweep 3.2s ease-in-out infinite alternate; }
+      @keyframes sweep { from { transform: translateY(-40px); } to { transform: translateY(250px); } }
+      .pulse { animation: pulse 2.4s ease-in-out infinite; transform-origin: 230px 196px; }
+      @keyframes pulse { 0%, 100% { opacity: .55; transform: scale(1); } 50% { opacity: 1; transform: scale(1.18); } }
+      .cursor { animation: blink 1s steps(1) infinite; }
+      @keyframes blink { 50% { opacity: 0; } }
+      @media (prefers-reduced-motion: reduce) {
+        .line { animation: none; opacity: 1; } .sweep, .pulse, .cursor { animation: none; }
+      }
+    </style>
+  </defs>
+
+  <g clip-path="url(#card)">
+    <rect width="1280" height="380" fill="url(#bg)"/>
+    <rect width="1280" height="380" fill="url(#grid)" opacity=".55"/>
+    <circle cx="230" cy="196" r="210" fill="url(#glow)"/>
+  </g>
+  <rect x=".5" y=".5" width="1279" height="379" rx="28" fill="none" stroke="#22304f"/>
+
+  <!-- shield with a small neural net inside, swept by a scan line -->
+  <path d="M230 62 L330 100 V190 C330 262 288 306 230 330 C172 306 130 262 130 190 V100 Z"
+        fill="url(#shieldFill)" stroke="url(#shieldStroke)" stroke-width="5" stroke-linejoin="round"/>
+  <g clip-path="url(#shieldClip)">
+    <g stroke="#3a6f8f" stroke-width="2" opacity=".9">
+      <path d="M180 150 L230 130 M180 150 L230 196 M180 150 L230 262 M180 242 L230 130 M180 242 L230 196 M180 242 L230 262
+               M230 130 L280 150 M230 196 L280 150 M230 262 L280 150 M230 130 L280 242 M230 196 L280 242 M230 262 L280 242"/>
+    </g>
+    <g fill="#0b1426" stroke="#5bf0a8" stroke-width="3">
+      <circle cx="180" cy="150" r="9"/><circle cx="180" cy="242" r="9"/>
+      <circle cx="230" cy="130" r="9"/><circle cx="230" cy="262" r="9"/>
+      <circle cx="280" cy="150" r="9"/><circle cx="280" cy="242" r="9"/>
+    </g>
+    <circle class="pulse" cx="230" cy="196" r="14" fill="#5bf0a8"/>
+    <circle cx="230" cy="196" r="14" fill="none" stroke="#9dffd0" stroke-width="2"/>
+    <rect class="sweep" x="120" y="40" width="220" height="44" fill="url(#scan)"/>
+  </g>
+
+  <!-- wordmark -->
+  <text x="400" y="118" class="title"><tspan fill="url(#accent)">llm</tspan><tspan fill="#f2f5fc">antivirus</tspan></text>
+  <text x="402" y="158" class="tag">An antivirus with a brain. It hunts malware, contains it, and tells you</text>
+  <text x="402" y="186" class="tag">exactly what it did and what you should do next.</text>
+
+  <!-- live incident feed -->
+  <rect x="400" y="212" width="820" height="128" rx="14" fill="#0a1120" stroke="#1f2b47"/>
+  <circle cx="422" cy="231" r="5" fill="#ff5f57"/><circle cx="440" cy="231" r="5" fill="#febc2e"/><circle cx="458" cy="231" r="5" fill="#28c840"/>
+  <text x="1198" y="236" class="mono" fill="#56607c" text-anchor="end" font-size="13">llmantivirus monitor</text>
+  <g class="mono">
+    <g class="line">
+      <rect x="420" y="250" width="78" height="22" rx="5" fill="#ff4d57"/>
+      <text x="459" y="266" fill="#fff" text-anchor="middle" font-size="13" font-weight="700">CRITICAL</text>
+      <text x="510" y="267" fill="#e8ecf7">Cryptocurrency miner · bash (pid 27355) → neutralized</text>
+    </g>
+    <text class="line l2" x="420" y="294" fill="#3ecf8e">✔ <tspan fill="#c9d2ea">Killed pid 27355 and 1 child · moved ~/.cache-x/xmrig to quarantine</tspan></text>
+    <text class="line l3" x="420" y="318" fill="#3ecf8e">✔ <tspan fill="#c9d2ea">Disabled its launch agent · told you the 3 steps to take next</tspan><tspan class="cursor" fill="#5bf0a8"> ▍</tspan></text>
+  </g>
+</svg>

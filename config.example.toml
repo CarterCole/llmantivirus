@@ -1,0 +1,47 @@
+# LLM Antivirus configuration. Copy to ~/.config/llmantivirus/config.toml and change what you need.
+# Every key is optional; the values below are the defaults. Unknown keys are rejected.
+
+# --- response policy -------------------------------------------------------
+mode = "auto"                   # "auto": act on confirmed threats. "monitor": alert only, never act.
+dry_run = false                 # plan and report actions without performing them
+auto_act_confidence = 0.85      # Claude's confidence needed to act without asking you
+heuristic_auto_act_score = 90   # act on the rules alone at this score (when Claude isn't available)
+suspend_suspicious = false      # pause (SIGSTOP) suspicious processes while they await your review
+
+# --- Claude analyst ---------------------------------------------------------
+use_llm = true                  # false: rules only, nothing is sent to Anthropic
+model = "claude-opus-5-5"
+effort = "medium"               # low | medium | high
+llm_min_score = 40              # rule score that earns a review by Claude
+alert_min_score = 50            # rule score that alerts when there's no Claude verdict
+max_llm_calls_per_hour = 40
+max_sample_bytes = 24000        # file/script content sent for analysis
+redact = true                   # strip secrets, your home path and username before sending
+verdict_cache_days = 14
+
+# --- what to watch ----------------------------------------------------------
+watch_paths = ["~/Downloads", "~/Desktop", "/tmp", "/Users/Shared", "~/Library/LaunchAgents"]
+persistence_dirs = ["~/Library/LaunchAgents", "/Library/LaunchAgents", "/Library/LaunchDaemons"]
+shell_profiles = ["~/.zshrc", "~/.zprofile", "~/.zshenv", "~/.zlogin", "~/.bashrc", "~/.bash_profile", "~/.profile"]
+check_crontab = true
+watch_volumes = true            # scan newly mounted disk images
+scan_processes = true
+process_interval = 5.0          # seconds between process checks
+persistence_interval = 30.0     # seconds between launch-item checks
+recent_days = 7                 # on start-up, re-check files changed this recently
+max_scan_files = 50000
+trusted_dotdirs = []            # extra hidden folders in your home to trust, e.g. [".mytool"]
+
+# --- alerts & dashboard -----------------------------------------------------
+notify = true                   # macOS notification banners
+modal_alerts = true             # a dialog for critical/high threats LLM Antivirus acted on
+dashboard = true
+dashboard_port = 8765
+
+# --- allowlists -------------------------------------------------------------
+allow_paths = []                # e.g. ["~/Code/my-tool/bin"]
+allow_hashes = []               # SHA-256 hashes to always trust
+allow_team_ids = []             # Apple Developer team IDs to always trust
+
+# Where the incident database, quarantine vault and event log live.
+# home = "~/Library/Application Support/llmantivirus"
