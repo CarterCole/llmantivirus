@@ -84,7 +84,11 @@ func TestStrangerInOurFolder(t *testing.T) {
 		return m
 	}
 	// Our own code in our folder is the guardians' protected copy: fine.
-	if ids(run(t, home, filepath.Join("guard", "bin", "llmantivirus")))["self.impostor"] {
+	own := filepath.Join("guard", "bin", "llmantivirus")
+	if runtime.GOOS == "windows" {
+		own += ".exe"
+	}
+	if ids(run(t, home, own))["self.impostor"] {
 		t.Error("our own protected copy flagged as an impostor")
 	}
 	// Different code dropped into our folder is hiding behind us.

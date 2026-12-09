@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"slices"
 	"testing"
 
 	"github.com/CarterCole/llmantivirus/internal/config"
@@ -103,13 +102,13 @@ func TestUnderAttackPausesSuspiciousProcessAndDismissResumes(t *testing.T) {
 	if len(inc.Actions) != 1 || inc.Actions[0].Action != model.ActSuspendProcess || inc.Actions[0].Status != "done" {
 		t.Fatalf("under attack, a suspicious process should be paused (not killed): %+v", inc.Actions)
 	}
-	if st, _ := p.Status(); !slices.Contains(st, process.Stop) {
-		t.Errorf("process not stopped: %v", st)
+	if !testutil.Suspended(pid) {
+		t.Error("process not paused")
 	}
 	if _, err := a.Engine.Dismiss(inc.ID); err != nil {
 		t.Fatal(err)
 	}
-	if st, _ := p.Status(); slices.Contains(st, process.Stop) {
-		t.Errorf("dismiss should resume the process: %v", st)
+	if testutil.Suspended(pid) {
+		t.Error("dismiss should resume the process")
 	}
 }

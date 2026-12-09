@@ -290,7 +290,10 @@ func (r *Responder) suspend(art *model.Artifact) model.ActionResult {
 		return model.ActionResult{Status: "skipped", Detail: why}
 	}
 	tree := append([]*process.Process{p}, r.descendants(p)...)
-	for _, x := range tree {
+	if err := p.Suspend(); err != nil {
+		return model.ActionResult{Status: "failed", Detail: fmt.Sprintf("Couldn't pause pid %d (%s): %v", art.PID, art.Label, err)}
+	}
+	for _, x := range tree[1:] {
 		_ = x.Suspend()
 	}
 	return model.ActionResult{Status: "done", Reversible: true,
