@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>llmantivirus</title>
+<style>
+  :root {
+    --bg: #0d0f13; --panel: #151821; --panel-2: #1b1f2a; --line: #262b38; --text: #e6e8ee;
+    --muted: #8c93a5; --green: #3ecf8e; --red: #ff5a5f; --amber: #f5a524; --blue: #5b9cff; --violet: #b18cff;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "SF Pro Text", "Helvetica Neue", sans-serif; }
+  header { display: flex; align-items: center; gap: 14px; padding: 16px 28px; border-bottom: 1px solid var(--line);
+           position: sticky; top: 0; background: rgba(13,15,19,.92); backdrop-filter: blur(8px); z-index: 5; }
+  .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; letter-spacing: .2px; }
+  .logo svg { width: 26px; height: 26px; }
+  .pills { display: flex; gap: 8px; flex-wrap: wrap; margin-left: 8px; }
+  .pill { font-size: 12px; padding: 3px 10px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); color: var(--muted); }
+  .pill b { color: var(--text); font-weight: 600; }
+  .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; background: var(--muted); }
+  .dot.on { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .spacer { flex: 1; }
+  button { font: inherit; font-size: 13px; border-radius: 8px; padding: 6px 12px; cursor: pointer; border: 1px solid var(--line);
+           background: var(--panel-2); color: var(--text); }
+  button:hover { border-color: #3a4152; }
+  button.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+  button.good { background: rgba(62,207,142,.12); border-color: rgba(62,207,142,.4); color: var(--green); }
+  button.warn { background: rgba(245,165,36,.12); border-color: rgba(245,165,36,.4); color: var(--amber); }
+  button:disabled { opacity: .5; cursor: default; }
+  main { max-width: 1180px; margin: 0 auto; padding: 24px 28px 60px; }
+  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 26px; }
+  .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .tile .n { font-size: 26px; font-weight: 700; }
+  .tile .l { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .6px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); margin: 30px 0 12px; font-weight: 600; }
+  .banner { padding: 10px 14px; border-radius: 10px; margin-bottom: 18px; font-size: 13px; border: 1px solid; }
+  .banner.danger { background: rgba(229,72,77,.10); border-color: rgba(229,72,77,.45); color: #ff8b8e; font-weight: 600; }
+  .banner.warn { background: rgba(245,165,36,.08); border-color: rgba(245,165,36,.35); color: #f7c873; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--muted); border-radius: 12px;
+          padding: 16px 18px; margin-bottom: 14px; }
+  .card.critical { border-left-color: var(--red); } .card.high { border-left-color: #ff8a5b; }
+  .card.medium { border-left-color: var(--amber); } .card.low { border-left-color: var(--blue); }
+  .card.flash { animation: flash 1.6s ease-out; }
+  @keyframes flash { from { box-shadow: 0 0 0 2px var(--blue); } to { box-shadow: none; } }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .title { font-weight: 650; font-size: 15px; }
+  .meta { color: var(--muted); font-size: 12px; }
+  .badge { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 6px; text-transform: uppercase; letter-spacing: .4px; }
+  .sev-critical { background: var(--red); color: #fff; } .sev-high { background: #ff8a5b; color: #1a0d07; }
+  .sev-medium { background: var(--amber); color: #1f1404; } .sev-low { background: var(--blue); color: #fff; }
+  .st { background: var(--panel-2); border: 1px solid var(--line); color: var(--muted); }
+  .st-mitigated { color: var(--green); border-color: rgba(62,207,142,.4); }
+  .st-needs_approval { color: var(--amber); border-color: rgba(245,165,36,.4); }
+  .st-partial, .st-open { color: #ff8a5b; border-color: rgba(255,138,91,.4); }
+  .summary { margin: 10px 0 4px; }
+  .verdict { color: var(--muted); font-size: 12.5px; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 12px; }
+  .box h4 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); }
+  .box ul, .box ol { margin: 0; padding-left: 20px; }
+  .box li { margin: 3px 0; }
+  ul.acts { list-style: none; padding-left: 0; }
+  ul.acts li { display: flex; gap: 8px; }
+  .ic { width: 16px; flex: none; text-align: center; font-weight: 700; }
+  .ic.done { color: var(--green); } .ic.failed { color: var(--red); } .ic.skipped, .ic.dry_run, .ic.pending { color: var(--muted); }
+  .inj { margin-top: 8px; color: var(--violet); font-size: 12.5px; }
+  .note { color: var(--amber); font-size: 12.5px; margin-top: 6px; }
+  details { margin-top: 12px; }
+  summary { cursor: pointer; color: var(--muted); font-size: 12.5px; }
+  .hits { margin: 8px 0; padding: 0; list-style: none; font-size: 12.5px; }
+  .hits li { padding: 3px 0; border-bottom: 1px dashed var(--line); }
+  .score { font-family: ui-monospace, Menlo, monospace; font-size: 11.5px; color: var(--muted); margin-right: 6px; }
+  pre { background: #0a0c10; border: 1px solid var(--line); border-radius: 8px; padding: 10px; overflow: auto; max-height: 320px;
+        font: 11.5px/1.45 ui-monospace, Menlo, monospace; color: #c8cede; white-space: pre-wrap; word-break: break-all; }
+  .actions { margin-top: 14px; display: flex; gap: 8px; flex-wrap: wrap; }
+  table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); font-size: 13px; vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .5px; background: var(--panel-2); }
+  td.path { font-family: ui-monospace, Menlo, monospace; font-size: 12px; word-break: break-all; }
+  .empty { color: var(--muted); padding: 22px; text-align: center; background: var(--panel); border: 1px dashed var(--line); border-radius: 12px; }
+  #log { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; max-height: 240px; overflow: auto;
+         font: 12px/1.6 ui-monospace, Menlo, monospace; color: var(--muted); }
+  #log .warning { color: var(--amber); } #log .error { color: var(--red); }
+  .filters { display: flex; gap: 6px; margin-left: auto; }
+  .filters button.on { border-color: var(--blue); color: var(--blue); }
+  #toast { position: fixed; bottom: 22px; right: 22px; background: var(--panel-2); border: 1px solid var(--line); padding: 10px 14px;
+           border-radius: 10px; display: none; max-width: 420px; }
+  /* Compact view for the menu-bar / tray popup (?popup=1). */
+  body.popup header { padding: 10px 14px; gap: 8px; } body.popup .pills, body.popup .tiles, body.popup .full { display: none; }
+  body.popup main { padding: 10px 12px 16px; } body.popup .card { padding: 12px 14px; } body.popup .filters { display: none; }
+  body.popup #openFull { display: inline-block; } #openFull { display: none; font-size: 13px; }
+  #closePanel { display: none; padding: 4px 9px; } body.popup.native #closePanel { display: inline-block; }
+  @media (max-width: 860px) { .tiles { grid-template-columns: repeat(2, 1fr); } .cols { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#3ecf8e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5l-8-3z"/><path d="m9 12 2 2 4-4"/></svg>
+    llmantivirus
+  </div>
+  <div class="pills" id="pills"></div>
+  <div class="spacer"></div>
+  <a id="openFull" href="#" target="_blank" rel="noopener">Full dashboard ↗</a>
+  <button id="closePanel" title="Close" aria-label="Close">✕</button>
+  <button class="primary" id="scanBtn">Quick scan</button>
+</header>
+<main>
+  <div id="banners"></div>
+  <div class="tiles" id="tiles"></div>
+
+  <div class="row"><h2 style="margin:0">Incidents</h2>
+    <div class="filters" id="filters"></div></div>
+  <div id="incidents" style="margin-top:12px"></div>
+
+  <h2 class="full">Quarantine vault</h2>
+  <div id="quarantine" class="full"></div>
+
+  <h2 class="full">Live activity</h2>
+  <div id="log" class="full"><div id="logEmpty" class="meta">Nothing yet. llmantivirus logs what it checks and does here.</div></div>
+</main>
+<div id="toast"></div>
+
+<script>
+"use strict";
+const TOKEN = "__LLMAV_TOKEN__";
+{ const u = new URL(location.href); u.searchParams.delete("popup"); u.hash = ""; document.getElementById("openFull").href = u.toString(); }
+let state = null;
+let logSeeded = false;
+let filter = "active";
+if (new URLSearchParams(location.search).has("popup")) document.body.classList.add("popup");
+const nativePanel = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.llmav;
+if (nativePanel) {
+  document.body.classList.add("native");
+  document.getElementById("closePanel").addEventListener("click", () => nativePanel.postMessage("close"));
+
+}
+if (location.hash) filter = "all";
+window.addEventListener("hashchange", () => {
+  filter = "all"; renderIncidents.scrolled = false;
+  if (state) renderIncidents();
+});
+
+// Build DOM nodes. Strings are always inserted as text, never parsed as HTML:
+// file names, command lines and verdict text can contain attacker-chosen content.
+function el(tag, attrs, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "class") n.className = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else n.setAttribute(k, v);
+  }
+  for (const kid of kids.flat()) {
+    if (kid === null || kid === undefined || kid === false) continue;
+    n.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  }
+  return n;
+}
+
+async function api(method, path) {
+  const r = await fetch(path, { method, headers: { "X-LLMAV-Token": TOKEN } });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok || body.ok === false) throw new Error(body.error || `HTTP ${r.status}`);
+  return body;
+}
+
+function toast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.style.display = "block";
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => (t.style.display = "none"), 4000);
+}
+
+function ago(ts) {
+  const s = Math.max(0, Date.now() / 1000 - ts);
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  return new Date(ts * 1000).toLocaleString();
+}
+
+const STATUS_TEXT = { mitigated: "Neutralized", partial: "Partly contained", needs_approval: "Needs approval",
+  open: "Open", dismissed: "Dismissed", reverted: "Reverted", dry_run: "Dry run" };
+const ICON = { done: "✔", failed: "✘", skipped: "–", dry_run: "◌", pending: "○" };
+const ACTIVE = new Set(["needs_approval", "open", "partial", "mitigated", "dry_run"]);
+
+function renderHeader() {
+  const s = state.status;
+  const pills = document.getElementById("pills");
+  const llm = s.llm.available ? s.llm.model : "Rules only";
+  pills.replaceChildren(
+    el("span", { class: "pill" }, el("span", { class: "dot" + (s.monitoring ? " on" : "") }), s.monitoring ? "Monitoring" : "Not monitoring"),
+    el("span", { class: "pill" }, "Mode ", el("b", {}, s.mode === "auto" ? "Auto-respond" : "Alert only"), s.dry_run ? " (dry run)" : ""),
+    el("span", { class: "pill" }, "Analyst ", el("b", {}, llm)),
+  );
+  const btn = document.getElementById("scanBtn");
+  btn.disabled = s.scanning || !s.can_scan;
+  btn.textContent = s.scanning ? "Scanning…" : "Quick scan";
+
+  const banners = document.getElementById("banners");
+  banners.replaceChildren();
+  if (s.under_attack) banners.append(el("div", { class: "banner danger" },
+    `UNDER ATTACK mode: ${s.guardians || 1} guardian process(es) are protecting this computer and responding aggressively. Stop with: llmantivirus stop`));
+  if (s.network && s.network.isolated) banners.append(el("div", { class: "banner danger" },
+    `This computer is cut off from the network${s.network.reason ? " (" + s.network.reason + ")" : ""}. Reconnect with: llmantivirus network reconnect`));
+  if (s.network && ((s.network.blocks || []).length || (s.network.ports || []).length)) banners.append(el("div", { class: "banner warn" },
+    `Firewall: ${(s.network.blocks || []).length} address(es) blocked, ${(s.network.ports || []).length} port(s) closed — ` +
+    [...(s.network.blocks || []).map(b => b.address), ...(s.network.ports || []).map(p => p.proto + "/" + p.port)].slice(0, 8).join(", ")));
+  if (!s.llm.available) banners.append(el("div", { class: "banner warn" },
+    `AI analysis is off (${s.llm.reason}). llmantivirus is using its built-in rules only.`));
+  if (s.mode !== "auto") banners.append(el("div", { class: "banner warn" },
+    "Alert-only mode: llmantivirus reports threats but won't act until you approve."));
+
+  const c = s.counts || {};
+  const quarantined = state.quarantine.filter(q => q.state === "quarantined").length;
+  const tiles = [
+    [(c.mitigated || 0) + (c.partial || 0), "Threats neutralized"],
+    [(c.needs_approval || 0) + (c.open || 0), "Awaiting your review"],
+    [quarantined, "Items in quarantine"],
+    [s.llm.stats.calls, "AI analyses this run"],
+  ];
+  document.getElementById("tiles").replaceChildren(...tiles.map(([n, l]) =>
+    el("div", { class: "tile" }, el("div", { class: "n" }, n), el("div", { class: "l" }, l))));
+
+  const f = document.getElementById("filters");
+  f.replaceChildren(...[["active", "Active"], ["all", "All"]].map(([k, l]) =>
+    el("button", { class: filter === k ? "on" : "", onclick: () => { filter = k; renderIncidents(); renderHeader(); } }, l)));
+}
+
+function incidentCard(inc) {
+  const v = inc.verdict, f = inc.finding;
+  const art = id => (f.artifacts || []).find(a => a.id === id);
+  const describe = a => !a ? "?" : a.kind === "process" ? `process ${a.label} (pid ${a.pid})`
+    : a.kind === "persistence" ? `startup entry ${a.label}`
+    : a.kind === "endpoint" ? `connection to ${a.address}${a.port ? ":" + a.port : ""}`
+    : a.kind === "listener" ? `${(a.proto || "").toUpperCase()} port ${a.port}` : a.path;
+  const who = { llm: `AI analyst (${v.model || ""})`, cache: "AI analyst (cached)", signature: "signature match", heuristic: "llmantivirus rules" }[v.source] || v.source;
+
+  const did = (inc.actions || []).map(a =>
+    el("li", {}, el("span", { class: "ic " + a.status }, ICON[a.status] || "?"), el("span", {}, a.detail)));
+  const pending = inc.actions && inc.actions.length ? [] : (inc.planned || []).map(p =>
+    el("li", {}, el("span", { class: "ic pending" }, ICON.pending), el("span", {}, `${p.action.replace(/_/g, " ")} → ${describe(art(p.target))}`)));
+
+  const buttons = [];
+  if (["needs_approval", "open", "partial", "dry_run"].includes(inc.status) && (inc.planned || []).length)
+    buttons.push(el("button", { class: "warn", onclick: () => act(inc.id, "approve", "Run the recommended actions?") }, "Approve & neutralize"));
+  if (["needs_approval", "open", "dry_run"].includes(inc.status))
+    buttons.push(el("button", { onclick: () => act(inc.id, "dismiss") }, "Dismiss"));
+  if (["mitigated", "partial"].includes(inc.status) && (inc.actions || []).some(a => a.status === "done"))
+    buttons.push(el("button", { class: "good", onclick: () => act(inc.id, "revert",
+      "Mark as a false alarm? llmantivirus restores quarantined items and stops flagging these files.") }, "Not a threat — undo"));
+
+  return el("div", { class: `card ${inc.severity}`, id: inc.id },
+    el("div", { class: "row" },
+      el("span", { class: `badge sev-${inc.severity}` }, inc.severity),
+      el("span", { class: "title" }, inc.title),
+      el("span", { class: `badge st st-${inc.status}` }, STATUS_TEXT[inc.status] || inc.status),
+      el("span", { class: "spacer" }), el("span", { class: "meta" }, `${ago(inc.created)} · ${inc.id}`)),
+    el("div", { class: "summary" }, v.summary),
+    el("div", { class: "verdict" }, `Verdict: ${v.verdict} · ${Math.round(v.confidence * 100)}% confidence · ${who} · rule score ${f.score}/100`),
+    v.injection_detected ? el("div", { class: "inj" }, "⚠ This sample contained text trying to manipulate the AI analyst.") : null,
+    ...(inc.notes || []).map(n => el("div", { class: "note" }, n)),
+    el("div", { class: "cols" },
+      el("div", { class: "box" }, el("h4", {}, did.length ? "What llmantivirus did" : "Recommended actions"),
+        (did.length || pending.length) ? el("ul", { class: "acts" }, did.length ? did : pending)
+          : el("div", { class: "meta" }, "Nothing llmantivirus can act on automatically — see the steps.")),
+      el("div", { class: "box" }, el("h4", {}, "What you should do"),
+        (v.user_steps || []).length ? el("ol", {}, v.user_steps.map(s => el("li", {}, s))) : el("div", { class: "meta" }, "No action needed."))),
+    el("details", {},
+      el("summary", {}, "Evidence and reasoning"),
+      v.reasoning ? el("p", {}, v.reasoning) : null,
+      (v.mitre || []).length ? el("div", { class: "meta" }, "MITRE ATT&CK: " + v.mitre.join(", ")) : null,
+      el("ul", { class: "hits" }, (f.hits || []).map(h =>
+        el("li", {}, el("span", { class: "score" }, (h.score >= 0 ? "+" : "") + h.score), h.detail))),
+      el("pre", {}, JSON.stringify(f.evidence, null, 2))),
+    buttons.length ? el("div", { class: "actions" }, buttons) : null);
+}
+
+function renderIncidents() {
+  const list = state.incidents.filter(i => filter === "all" || ACTIVE.has(i.status));
+  const box = document.getElementById("incidents");
+  box.replaceChildren(...(list.length ? list.map(incidentCard)
+    : [el("div", { class: "empty" }, filter === "all" ? "No incidents yet." : "All clear — no active threats.")]));
+  if (location.hash) {
+    const target = document.getElementById(location.hash.slice(1));
+    if (target && !renderIncidents.scrolled) { target.scrollIntoView({ block: "center" }); target.classList.add("flash"); renderIncidents.scrolled = true; }
+  }
+}
+
+function renderQuarantine() {
+  const items = state.quarantine;
+  const box = document.getElementById("quarantine");
+  if (!items.length) { box.replaceChildren(el("div", { class: "empty" }, "The vault is empty.")); return; }
+  box.replaceChildren(el("table", {},
+    el("thead", {}, el("tr", {}, ["ID", "Original location", "Threat", "When", "State", ""].map(h => el("th", {}, h)))),
+    el("tbody", {}, items.map(q => el("tr", {},
+      el("td", {}, q.id), el("td", { class: "path" }, q.original_path), el("td", {}, q.reason || ""),
+      el("td", {}, ago(q.quarantined_at)), el("td", {}, q.state),
+      el("td", {}, q.state === "quarantined" ? el("button", { onclick: () => restore(q.id, q.original_path) }, "Restore") : ""))))));
+}
+
+function logLine(e) {
+  const log = document.getElementById("log");
+  const line = el("div", { class: e.level || "" }, `${new Date((e.ts || Date.now() / 1000) * 1000).toLocaleTimeString()}  ${e.message}`);
+  log.prepend(line);
+  while (log.childElementCount > 200) log.lastChild.remove();
+  const empty = document.getElementById("logEmpty");
+  if (empty) empty.remove();
+}
+
+async function act(id, verb, question) {
+  if (question && !confirm(question)) return;
+  if (verb !== "approve") toast("Confirm it's you in the system prompt (Touch ID or your password)…");
+  try { await api("POST", `/api/incidents/${encodeURIComponent(id)}/${verb}`); toast(`${verb} done for ${id}`); }
+  catch (err) { toast(`Could not ${verb}: ${err.message}`); }
+  refresh();
+}
+
+async function restore(id, path) {
+  if (!confirm(`Restore ${path} from quarantine? Only do this if you are sure it is safe.`)) return;
+  toast("Confirm it's you in the system prompt (Touch ID or your password)…");
+  try { await api("POST", `/api/quarantine/${encodeURIComponent(id)}/restore`); toast(`Restored ${path}`); }
+  catch (err) { toast(`Could not restore: ${err.message}`); }
+  refresh();
+}
+
+async function refresh() {
+  try { state = await api("GET", "/api/state"); } catch (err) { toast("Lost contact with llmantivirus: " + err.message); return; }
+  renderHeader(); renderIncidents(); renderQuarantine();
+  if (!logSeeded) { logSeeded = true; (state.activity || []).forEach(logLine); }
+}
+
+document.getElementById("scanBtn").addEventListener("click", async () => {
+  try { await api("POST", "/api/scan"); toast("Quick scan started"); } catch (err) { toast(err.message); }
+  refresh();
+});
+
+let refreshTimer = null;
+function connect() {
+  const es = new EventSource(`/api/events?token=${encodeURIComponent(TOKEN)}`);
+  es.onmessage = ev => {
+    const e = JSON.parse(ev.data);
+    if (logSeeded) {
+      if (e.type === "log") logLine(e);
+      if (e.type === "incident" && !e.update) logLine({ ts: e.ts, level: "warning", message: `Incident ${e.incident.id}: ${e.incident.title} (${e.incident.status})` });
+    }
+    clearTimeout(refreshTimer); refreshTimer = setTimeout(refresh, 300);
+  };
+  es.onerror = () => { es.close(); setTimeout(connect, 3000); };
+}
+
+refresh(); connect(); setInterval(refresh, 30000);
+</script>
+</body>
+</html>

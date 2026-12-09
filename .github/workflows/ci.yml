@@ -1,0 +1,53 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          check-latest: true
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test ./...
+
+  # The release build: every platform's archive, the Homebrew formula and the
+  # Scoop manifest, as the release workflow makes them.
+  package:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          check-latest: true
+
+      - name: Build
+        run: packaging/build.sh v0.0.0-ci
+
+      - name: Formula and manifest
+        run: |
+          url=https://github.com/$GITHUB_REPOSITORY/releases/download/v0.0.0-ci
+          packaging/homebrew/formula.sh v0.0.0-ci "$url" dist/release > dist/llmantivirus.rb
+          ruby -c dist/llmantivirus.rb
+          packaging/scoop/manifest.sh v0.0.0-ci "$url" dist/release | python3 -m json.tool > /dev/null
+          dist/llmantivirus-0.0.0-ci-darwin-arm64/llmantivirus version
