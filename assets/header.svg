@@ -82,6 +82,16 @@
   <text x="402" y="158" class="tag">An antivirus with a brain. It hunts malware, contains it, and tells you</text>
   <text x="402" y="186" class="tag">exactly what it did and what you should do next.</text>
 
+  <!-- platforms -->
+  <g class="mono" font-size="13" font-weight="600">
+    <rect x="980" y="42" width="72" height="24" rx="12" fill="#0f1b31" stroke="#2a3a5e"/>
+    <text x="1016" y="59" fill="#c9d2ea" text-anchor="middle">macOS</text>
+    <rect x="1060" y="42" width="88" height="24" rx="12" fill="#0f1b31" stroke="#2a3a5e"/>
+    <text x="1104" y="59" fill="#c9d2ea" text-anchor="middle">Windows</text>
+    <rect x="1156" y="42" width="64" height="24" rx="12" fill="#0f1b31" stroke="#2a3a5e"/>
+    <text x="1188" y="59" fill="#c9d2ea" text-anchor="middle">Linux</text>
+  </g>
+
   <!-- live incident feed -->
   <rect x="400" y="212" width="820" height="128" rx="14" fill="#0a1120" stroke="#1f2b47"/>
   <circle cx="422" cy="231" r="5" fill="#ff5f57"/><circle cx="440" cy="231" r="5" fill="#febc2e"/><circle cx="458" cy="231" r="5" fill="#28c840"/>
@@ -93,6 +103,6 @@
       <text x="510" y="267" fill="#e8ecf7">Cryptocurrency miner · bash (pid 27355) → neutralized</text>
     </g>
     <text class="line l2" x="420" y="294" fill="#3ecf8e">✔ <tspan fill="#c9d2ea">Killed pid 27355 and 1 child · moved ~/.cache-x/xmrig to quarantine</tspan></text>
-    <text class="line l3" x="420" y="318" fill="#3ecf8e">✔ <tspan fill="#c9d2ea">Disabled its launch agent · told you the 3 steps to take next</tspan><tspan class="cursor" fill="#5bf0a8"> ▍</tspan></text>
+    <text class="line l3" x="420" y="318" fill="#3ecf8e">✔ <tspan fill="#c9d2ea">Blocked its mining pool at the firewall · 3 steps for you next</tspan><tspan class="cursor" fill="#5bf0a8"> ▍</tspan></text>
   </g>
 </svg>

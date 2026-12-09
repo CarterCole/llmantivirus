@@ -1,0 +1,87 @@
+# Push a tag like v0.1.0 to publish a release: an archive for every platform
+# on the GitHub release, the Homebrew formula in CarterCole/homebrew-tap and
+# the Scoop manifest in CarterCole/scoop-bucket, so that
+#
+#   brew install cartercole/tap/llmantivirus
+#   scoop install cartercole/llmantivirus
+#
+# install it. A tag with a hyphen (v0.2.0-rc1) makes a prerelease and leaves
+# the tap and bucket alone.
+#
+# Updating the tap and bucket needs repository secrets HOMEBREW_TAP_DEPLOY_KEY
+# and SCOOP_BUCKET_DEPLOY_KEY: the private halves of SSH deploy keys with
+# write access to those repositories, and nothing else. Without them the
+# release is still published, and the formula and manifest are left as this
+# run's artifact to copy by hand.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    # The macOS binaries use Apple frameworks through cgo, so the release is
+    # built on macOS; Linux and Windows cross-compile there.
+    runs-on: macos-latest
+    env:
+      HAS_TAP_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY != '' }}
+      HAS_BUCKET_KEY: ${{ secrets.SCOOP_BUCKET_DEPLOY_KEY != '' }}
+      STABLE: ${{ !contains(github.ref_name, '-') }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          check-latest: true
+
+      - name: Test
+        run: go vet ./... && go test ./...
+
+      - name: Build
+        run: packaging/build.sh "$GITHUB_REF_NAME"
+
+      - name: Formula and manifest
+        run: |
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
+          mkdir -p dist/packages
+          packaging/homebrew/formula.sh "$GITHUB_REF_NAME" "$url" dist/release > dist/packages/llmantivirus.rb
+          packaging/scoop/manifest.sh "$GITHUB_REF_NAME" "$url" dist/release > dist/packages/llmantivirus.json
+          ruby -c dist/packages/llmantivirus.rb
+          python3 -m json.tool dist/packages/llmantivirus.json > /dev/null
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: dist/packages
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pre=""
+          [ "$STABLE" = true ] || pre=--prerelease
+          gh release create "$GITHUB_REF_NAME" --title "llmantivirus $GITHUB_REF_NAME" --generate-notes $pre \
+            dist/release/*.tar.gz dist/release/*.zip dist/release/checksums.txt
+
+      - name: Update the Homebrew tap
+        if: env.STABLE == 'true' && env.HAS_TAP_KEY == 'true'
+        env:
+          DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: packaging/publish.sh CarterCole/homebrew-tap dist/packages/llmantivirus.rb Formula/llmantivirus.rb
+
+      - name: Update the Scoop bucket
+        if: env.STABLE == 'true' && env.HAS_BUCKET_KEY == 'true'
+        env:
+          DEPLOY_KEY: ${{ secrets.SCOOP_BUCKET_DEPLOY_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: packaging/publish.sh CarterCole/scoop-bucket dist/packages/llmantivirus.json bucket/llmantivirus.json
+
+      - name: Note what was left to do by hand
+        if: env.STABLE == 'true' && (env.HAS_TAP_KEY != 'true' || env.HAS_BUCKET_KEY != 'true')
+        run: echo "::notice::No deploy key for the Homebrew tap or Scoop bucket; copy them from this run's packages artifact."
