@@ -29,7 +29,6 @@ cat <<RUBY
 class Llmantivirus < Formula
   desc "Antivirus and threat monitor that uses an LLM to judge what it finds"
   homepage "https://github.com/$repo"
-  version "$version"
 
   on_macos do
     on_arm do
