@@ -6,6 +6,7 @@ import (
 	"github.com/CarterCole/llmantivirus/internal/secret"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -50,6 +51,14 @@ func TestSettingsSignature(t *testing.T) {
 	if got, err := d.LoadSettings(); err != nil || got.Guardians != 4 {
 		t.Fatalf("signed settings: %v %+v", err, got)
 	}
+	// Malware points the guardians' analyst at its own server.
+	s2 := s
+	s2.Env = map[string]string{"ANTHROPIC_BASE_URL": "http://attacker.invalid"}
+	b, _ = json.Marshal(s2)
+	_ = os.WriteFile(d.SettingsFile(), b, 0o600)
+	if got, err := d.LoadSettings(); !errors.Is(err, ErrSettingsTampered) || got.Env != nil {
+		t.Fatalf("tampered env used: %v %+v", err, got)
+	}
 	// Malware switches the guardians to dry run with a stale signature.
 	s.DryRun, s.Config = true, "/tmp/evil.toml"
 	b, _ = json.Marshal(s)
@@ -65,7 +74,7 @@ func TestLiveIgnoresDeadAndStale(t *testing.T) {
 	_ = os.MkdirAll(d.Members(), 0o700)
 	write := func(h Heartbeat) {
 		b, _ := json.Marshal(h)
-		_ = os.WriteFile(filepath.Join(d.Members(), "x"+string(rune('a'+h.PID%26))+".json"), b, 0o600)
+		_ = os.WriteFile(filepath.Join(d.Members(), strconv.Itoa(h.PID)+".json"), b, 0o600) // as guardians name them
 	}
 	now := time.Now().Unix()
 	write(Heartbeat{PID: os.Getpid(), Started: now - 5, TS: now, Leader: true})

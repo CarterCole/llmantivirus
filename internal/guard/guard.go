@@ -32,6 +32,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -55,6 +56,11 @@ type Settings struct {
 	NoLLM     bool   `json:"no_llm,omitempty"`
 	NoRevive  bool   `json:"no_resurrector,omitempty"`
 	Started   int64  `json:"started"`
+	// Env holds the overrides from the environment of the command that
+	// started the guardians (config.CaptureEnv). Guardians run in the
+	// background and ignore their own environment, which another program
+	// could have set; signed, these can't be changed.
+	Env map[string]string `json:"env,omitempty"`
 	// SealHome is where the approved copy of the config is kept (see
 	// package seal), so every guardian checks the same one.
 	SealHome string `json:"seal_home,omitempty"`
@@ -386,14 +392,25 @@ func Member(home string) error {
 		return fmt.Errorf("no under-attack session in %s: %w", home, err)
 	}
 	signal.Ignore(sysutil.IgnoreTermination()...)
-	cfg, err := config.Load(s.Config)
-	if err != nil {
-		return err
-	}
 	if s.SealHome != "" {
 		seal.Home = s.SealHome
 	}
+	cfg, err := config.LoadFile(s.Config)
+	if err != nil {
+		return err
+	}
 	cfg, sealed := seal.Apply(cfg)
+	// The starter's overrides, from the signed settings (this process's own
+	// environment was cleared at start-up).
+	for k, v := range s.Env {
+		if slices.Contains(config.EnvVars, k) {
+			_ = os.Setenv(k, v)
+		}
+	}
+	cfg.ApplyEnv()
+	if err := cfg.Validate(); err != nil {
+		return err
+	}
 	cfg.Home = s.Home
 	cfg.Guardians = s.Guardians
 	cfg.DryRun = cfg.DryRun || s.DryRun
