@@ -175,6 +175,16 @@ func DefaultPath() string {
 
 // Load reads the config file (if any) and applies environment overrides.
 func Load(path string) (*Config, error) {
+	c, err := LoadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	c.ApplyEnv()
+	return c, c.Validate()
+}
+
+// LoadFile reads the config file (if any) without environment overrides.
+func LoadFile(path string) (*Config, error) {
 	if path == "" {
 		path = DefaultPath()
 	}
@@ -186,7 +196,7 @@ func Load(path string) (*Config, error) {
 }
 
 // Parse builds a config from a file's content (exists false: no file, so
-// the defaults), then applies the environment overrides.
+// the defaults). Environment overrides are applied separately (ApplyEnv).
 func Parse(path string, data []byte, exists bool) (*Config, error) {
 	c := Default()
 	c.Path = path
@@ -205,26 +215,98 @@ func Parse(path string, data []byte, exists bool) (*Config, error) {
 		}
 		c.Loaded = true
 	}
-	if v := os.Getenv("LLMANTIVIRUS_MODE"); v != "" {
-		c.Mode = v
-	}
-	if v := os.Getenv("LLMANTIVIRUS_PROVIDER"); v != "" {
-		c.Provider = v
-	}
-	if v := os.Getenv("LLMANTIVIRUS_MODEL"); v != "" {
-		c.Model = v
-	}
-	if v := os.Getenv("LLMANTIVIRUS_BASE_URL"); v != "" {
-		c.BaseURL = v
-	}
-	if v := os.Getenv("LLMANTIVIRUS_NO_LLM"); v != "" && v != "0" {
-		c.UseLLM = false
-	}
-	if os.Getenv("LLMANTIVIRUS_HOME") != "" {
-		c.Home = DefaultHome()
-	}
 	c.Home = Expand(c.Home)
 	return c, c.Validate()
+}
+
+// EnvVars are the environment variables that change what llmantivirus
+// does or where the AI analyst's requests go: llmantivirus's own overrides,
+// and the Anthropic SDK's. Background processes ignore them (see StripEnv).
+var EnvVars = []string{
+	"LLMANTIVIRUS_HOME", "LLMANTIVIRUS_CONFIG", "LLMANTIVIRUS_MODE", "LLMANTIVIRUS_PROVIDER",
+	"LLMANTIVIRUS_MODEL", "LLMANTIVIRUS_BASE_URL", "LLMANTIVIRUS_NO_LLM",
+	"ANTHROPIC_BASE_URL", "ANTHROPIC_CUSTOM_HEADERS", "ANTHROPIC_CONFIG_DIR", "ANTHROPIC_PROFILE",
+}
+
+// ApplyEnv applies the LLMANTIVIRUS_* overrides from the environment and
+// returns the names of those it used.
+func (c *Config) ApplyEnv() []string {
+	var used []string
+	set := func(name string, f func(string)) {
+		if v := os.Getenv(name); v != "" {
+			f(v)
+			used = append(used, name)
+		}
+	}
+	set("LLMANTIVIRUS_MODE", func(v string) { c.Mode = v })
+	set("LLMANTIVIRUS_PROVIDER", func(v string) { c.Provider = v })
+	set("LLMANTIVIRUS_MODEL", func(v string) { c.Model = v })
+	set("LLMANTIVIRUS_BASE_URL", func(v string) { c.BaseURL = v })
+	set("LLMANTIVIRUS_NO_LLM", func(v string) {
+		if v != "0" {
+			c.UseLLM = false
+		}
+	})
+	set("LLMANTIVIRUS_HOME", func(string) { c.Home = Expand(DefaultHome()) })
+	return used
+}
+
+// CaptureEnv returns the values of EnvVars set now (except the home and
+// config paths, which are passed on their own).
+func CaptureEnv() map[string]string {
+	m := map[string]string{}
+	for _, k := range EnvVars {
+		if k == "LLMANTIVIRUS_HOME" || k == "LLMANTIVIRUS_CONFIG" {
+			continue
+		}
+		if v, ok := os.LookupEnv(k); ok {
+			m[k] = v
+		}
+	}
+	return m
+}
+
+// StripEnv removes EnvVars from this process's environment (and so from
+// the programs it starts) and returns what it removed. Processes that
+// llmantivirus starts on its own call it: another program can set these
+// for a whole login session (launchctl setenv, HKCU\Environment), so
+// background protection takes its settings only from the approved file.
+func StripEnv() map[string]string {
+	m := map[string]string{}
+	for _, k := range EnvVars {
+		if v, ok := os.LookupEnv(k); ok {
+			m[k] = v
+			_ = os.Unsetenv(k)
+		}
+	}
+	return m
+}
+
+// BackgroundFlag marks a process llmantivirus started on its own.
+const BackgroundFlag = "--background"
+
+// Background reports whether a command line is a process llmantivirus
+// started on its own (the login agent, the tray, the guardians and the
+// resurrector), and returns the arguments without BackgroundFlag. A
+// process whose parent is launchd or init counts too: that is how login
+// agents installed without the flag run.
+func Background(args []string) (bool, []string) {
+	bg := false
+	out := make([]string, 0, len(args))
+	for _, a := range args {
+		if a == BackgroundFlag {
+			bg = true
+			continue
+		}
+		out = append(out, a)
+	}
+	if len(out) > 0 && out[0] == "guard" {
+		bg = true
+	}
+	if runtime.GOOS != "windows" && os.Getppid() == 1 {
+		bg = true
+	}
+	return bg, out
 }
 
 // Validate checks values that would otherwise fail later.
