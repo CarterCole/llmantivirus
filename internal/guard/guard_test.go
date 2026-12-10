@@ -6,6 +6,7 @@ import (
 	"github.com/CarterCole/llmantivirus/internal/secret"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -73,7 +74,7 @@ func TestLiveIgnoresDeadAndStale(t *testing.T) {
 	_ = os.MkdirAll(d.Members(), 0o700)
 	write := func(h Heartbeat) {
 		b, _ := json.Marshal(h)
-		_ = os.WriteFile(filepath.Join(d.Members(), "x"+string(rune('a'+h.PID%26))+".json"), b, 0o600)
+		_ = os.WriteFile(filepath.Join(d.Members(), strconv.Itoa(h.PID)+".json"), b, 0o600) // as guardians name them
 	}
 	now := time.Now().Unix()
 	write(Heartbeat{PID: os.Getpid(), Started: now - 5, TS: now, Leader: true})
