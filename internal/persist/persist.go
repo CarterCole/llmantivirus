@@ -137,13 +137,17 @@ func lineItems(mech, path, scope string, extraHits func(line string) []model.Hit
 	return out
 }
 
-// Sensitive domains: redirecting these in the hosts file is an attack
-// (phishing, blocking updates or security tools).
-var sensitiveHostRE = regexp.MustCompile(`(?i)(^|\.)(apple\.com|icloud\.com|microsoft\.com|windowsupdate\.com|live\.com|office\.com|` +
+// Sensitive domains: redirecting these (in the hosts file or DNS) is an
+// attack (phishing, blocking updates or security tools).
+var sensitiveHostRE = regexp.MustCompile(`(?i)(^|\.)(apple\.com|icloud\.com|microsoft\.com|microsoftonline\.com|windowsupdate\.com|live\.com|office\.com|` +
 	`google\.com|googleapis\.com|gstatic\.com|github\.com|githubusercontent\.com|anthropic\.com|claude\.ai|openai\.com|` +
 	`paypal\.com|chase\.com|bankofamerica\.com|wellsfargo\.com|coinbase\.com|binance\.com|kraken\.com|metamask\.io|` +
 	`malwarebytes\.com|kaspersky\.com|avast\.com|avg\.com|eset\.com|sophos\.com|crowdstrike\.com|sentinelone\.com|` +
 	`virustotal\.com|objective-see\.org|mozilla\.org|update\.microsoft\.com|swscan\.apple\.com|mesu\.apple\.com|xp\.apple\.com)$`)
+
+// SensitiveHost reports a sign-in, update, banking or security site (or a
+// name under one): redirecting it is an attack.
+func SensitiveHost(host string) bool { return sensitiveHostRE.MatchString(host) }
 
 func hostsHits(line string) []model.Hit {
 	f := strings.Fields(line)

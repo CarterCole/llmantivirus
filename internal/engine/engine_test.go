@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/CarterCole/llmantivirus/internal/config"
@@ -110,5 +111,27 @@ func TestUnderAttackPausesSuspiciousProcessAndDismissResumes(t *testing.T) {
 	}
 	if testutil.Suspended(pid) {
 		t.Error("dismiss should resume the process")
+	}
+}
+
+// A device posing as the router is reported with network advice, not the
+// advice for a malware file, and there is nothing on the computer to act on.
+func TestNetworkInterceptionAlert(t *testing.T) {
+	a := testutil.App(t, nil, nil)
+	f := &model.Finding{Kind: "network", Key: "net:arp:test", CacheKey: "net:arp:test", Title: "Router 192.168.1.1 on en0",
+		Hits: []model.Hit{{Rule: "net.arp_gateway_shared", Score: 50, Detail: "shared"},
+			{Rule: "net.arp_gateway_changed", Score: 50, Detail: "changed"}}}
+	inc := a.Engine.Process(context.Background(), f)
+	if inc == nil {
+		t.Fatal("no incident")
+	}
+	if inc.Verdict.ThreatName != "Router impersonation (ARP spoofing)" || inc.Verdict.Verdict != "malicious" || len(inc.Actions) != 0 {
+		t.Errorf("verdict %+v actions %+v", inc.Verdict, inc.Actions)
+	}
+	if len(inc.Verdict.UserSteps) != 1 || !strings.Contains(inc.Verdict.UserSteps[0], "disconnect") {
+		t.Errorf("want only the network advice, got %q", inc.Verdict.UserSteps)
+	}
+	if again := a.Engine.Process(context.Background(), f); again != nil {
+		t.Error("the same finding seen again on the next check must not raise a second alert")
 	}
 }

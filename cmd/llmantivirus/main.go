@@ -39,6 +39,7 @@ import (
 	"github.com/CarterCole/llmantivirus/internal/guard"
 	"github.com/CarterCole/llmantivirus/internal/model"
 	"github.com/CarterCole/llmantivirus/internal/monitor"
+	"github.com/CarterCole/llmantivirus/internal/netsec"
 	"github.com/CarterCole/llmantivirus/internal/persist"
 	"github.com/CarterCole/llmantivirus/internal/rootkit"
 	"github.com/CarterCole/llmantivirus/internal/rules"
@@ -68,6 +69,8 @@ Usage:
   llmantivirus incidents [list|show|approve|dismiss|revert] [ID]
   llmantivirus quarantine [list|restore|purge] [ID]
   llmantivirus network [status|block|unblock|close-port|open-port|isolate|reconnect|clear]
+  llmantivirus network check          the router and DNS: ARP spoofing, DNS hijacking, per-domain DNS
+                                      redirects, DNS rebinding protection
   llmantivirus config [show|approve]  the settings file, and approving changes to it (needs Touch ID)
   llmantivirus signers [--all]        who signed each running program; flags fakes and unsigned ones
   llmantivirus eicar [folder]         drop the harmless EICAR test file to check detection
@@ -1135,6 +1138,14 @@ func cmdNetwork(args []string) error {
 		if err != nil {
 			return err
 		}
+	case "check":
+		rep := netsec.NewWatcher(a.Cfg.Home).Check(context.Background(), time.Now(), true)
+		if c.jsonOut {
+			return json.NewEncoder(os.Stdout).Encode(map[string]any{"state": rep.State, "dns_probes": rep.Probes,
+				"findings": rep.Findings, "rebinding": rep.Rebinding()})
+		}
+		printNetCheck(rep)
+		return nil
 	case "isolate":
 		if !a.Engine.LLMLocal {
 			fmt.Println("Note: the AI analyst runs in the cloud; while isolated, llmantivirus falls back to its rules.")
@@ -1163,6 +1174,67 @@ func cmdNetwork(args []string) error {
 	a.Alerter.Info("action", "%s", msg)
 	fmt.Println(msg)
 	return nil
+}
+
+// printNetCheck shows what `network check` saw: the router, the DNS
+// settings, each DNS server's answers to the test questions, and verdicts.
+func printNetCheck(rep netsec.Report) {
+	cc := color()
+	st := rep.State
+	if st.Gateway != "" {
+		mac := st.GatewayMAC
+		if mac == "" {
+			mac = "an unknown hardware address"
+		}
+		fmt.Printf("Router        %s at %s on %s (this computer: %s)\n", st.Gateway, mac, st.Iface, st.LocalIP)
+		if !st.ARPVisible {
+			fmt.Println("              (as recorded when the network connected: macOS hides the live ARP table from llmantivirus,")
+			fmt.Println("              so a device that starts posing as the router later isn't seen until you reconnect)")
+		}
+	} else {
+		fmt.Println("Router        none found (no network, or all traffic goes through a VPN)")
+	}
+	fmt.Printf("DNS servers   %s\n", strings.Join(st.Resolvers, ", "))
+	for i, z := range st.Zones {
+		to := strings.Join(z.Servers, ", ")
+		if z.Answer != "" {
+			to = "always " + z.Answer
+		}
+		fmt.Printf("%s%s → %s (%s)\n", map[bool]string{true: "Per-domain    ", false: "              "}[i == 0], z.Domain, to, z.Source)
+	}
+	for _, p := range rep.Probes {
+		var said []string
+		if !p.Answered {
+			said = append(said, "didn't answer ("+p.Error+")")
+		} else {
+			said = append(said, map[bool]string{true: "answers made-up names", false: "made-up names fail"}[len(p.MadeUpTo) > 0],
+				map[bool]string{true: "sends sign-in sites to private addresses", false: "sign-in sites get internet addresses"}[len(p.Private) > 0],
+				"rebinding "+p.Rebinding)
+		}
+		fmt.Printf("DNS server    %s: %s\n", p.Server, strings.Join(said, "; "))
+	}
+	fmt.Println()
+	hits := netsec.SummaryHits(rep.Findings)
+	if len(hits) == 0 {
+		fmt.Println(cc("\033[32m", "✔") + " No sign of router impersonation (ARP spoofing), DNS hijacking or DNS redirects.")
+	}
+	for _, h := range hits {
+		mark := cc("\033[33m", "!")
+		if h.Score >= 50 {
+			mark = cc("\033[31m", "✖")
+		}
+		fmt.Printf("%s %s%s (%s, %d)\n", mark, strings.ToUpper(h.Detail[:1]), h.Detail[1:], h.Rule, h.Score)
+	}
+	switch rep.Rebinding() {
+	case "allowed":
+		fmt.Println(cc("\033[33m", "!") + " No DNS rebinding protection: your DNS servers pass on private addresses for public names, so a web " +
+			"page can reach services on this computer and your network that don't check the host name they were asked for. " +
+			"A DNS service or router setting that blocks private answers (\"DNS rebind protection\") closes this.")
+	case "blocked":
+		fmt.Println(cc("\033[32m", "✔") + " Your DNS servers block DNS rebinding.")
+	default:
+		fmt.Println(cc("\033[33m", "!") + " Couldn't tell whether your DNS servers block DNS rebinding.")
+	}
 }
 
 // ------------------------------------------------------------------- misc
@@ -1316,6 +1388,30 @@ func cmdDoctor(args []string) error {
 	ok(len(rk) == 0, "Rootkit / tamper checks", fmt.Sprintf("%d finding(s)", len(rk)))
 	for _, f := range rk {
 		fmt.Printf("    %s: %s\n", f.Title, f.Hits[0].Detail)
+	}
+	nr := netsec.NewWatcher(a.Cfg.Home).Check(context.Background(), time.Now(), true)
+	var serious []model.Hit
+	for _, h := range netsec.SummaryHits(nr.Findings) {
+		if h.Score >= a.Cfg.LLMMinScore {
+			serious = append(serious, h)
+		}
+	}
+	where := "router " + nr.State.Gateway
+	if nr.State.Gateway == "" {
+		where = "no router found"
+	}
+	ok(len(serious) == 0, "Router and DNS", fmt.Sprintf("%s, DNS %s: %d sign(s) of interception (llmantivirus network check)",
+		where, strings.Join(nr.State.Resolvers, ", "), len(serious)))
+	for _, h := range serious {
+		fmt.Printf("    %s\n", h.Detail)
+	}
+	switch nr.Rebinding() {
+	case "allowed":
+		ok(false, "DNS rebinding protection", "none: web pages can reach services on your network by DNS rebinding (llmantivirus network check)")
+	case "blocked":
+		ok(true, "DNS rebinding protection", "your DNS servers block private answers for public names")
+	default:
+		ok(false, "DNS rebinding protection", "couldn't ask the DNS servers")
 	}
 	if authlog.Enabled() {
 		evs, _ := authlog.Collect(time.Now().Add(-24 * time.Hour))

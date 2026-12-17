@@ -54,6 +54,11 @@ var ruleThreats = map[string]threat{
 	"persist.winlogon":             {"Winlogon hijack", "persistence"},
 	"persist.hosts_hijack":         {"Hosts-file hijack", "trojan"},
 	"persist.defender_exclusion":   {"Defender exclusion planted", "trojan"},
+	"net.arp_gateway_shared":       {"Router impersonation (ARP spoofing)", "unknown"},
+	"net.arp_gateway_changed":      {"Router impersonation (ARP spoofing)", "unknown"},
+	"net.dns_private_answer":       {"DNS hijacking", "unknown"},
+	"net.dns_zone_redirect":        {"DNS redirect for a sensitive domain", "trojan"},
+	"net.dns_nxdomain_hijack":      {"DNS server rewrites answers", "unknown"},
 	"rootkit.hidden_process":       {"Hidden process (rootkit)", "rootkit"},
 	"rootkit.hidden_from_tools":    {"Process hidden from system tools", "rootkit"},
 	"rootkit.hidden_service":       {"Hidden service (rootkit)", "rootkit"},
@@ -96,6 +101,11 @@ var hitSteps = map[string]string{
 	"rootkit.hidden_process":       "A hidden process means the system itself may be tampered with: back up your files and consider reinstalling the OS.",
 	"rootkit.hidden_service":       "A hidden service means the system itself may be tampered with: back up your files and consider reinstalling Windows.",
 	"persist.hosts_hijack":         "Clear your browser cache and check that sign-in pages show the right address before typing passwords.",
+	"net.arp_gateway_shared":       "Someone on this network may be reading your traffic: disconnect from it (turn Wi-Fi off) and don't sign in to anything until you're on a network you trust or a VPN.",
+	"net.arp_gateway_changed":      "Someone on this network may be reading your traffic: disconnect from it (turn Wi-Fi off) and don't sign in to anything until you're on a network you trust or a VPN.",
+	"net.dns_private_answer":       "On hotel, airport or café Wi-Fi, finish the network's sign-in page in a browser; anywhere else, don't sign in to anything on this network and check the DNS servers set in your router.",
+	"net.dns_zone_redirect":        "If you didn't set up this DNS redirect (a VPN or work profile can), remove it, then clear your browser cache.",
+	"net.dns_nxdomain_hijack":      "Your DNS server rewrites failed lookups: check the DNS servers set in your router, or use a trusted DNS service (1.1.1.1, 8.8.8.8, 9.9.9.9).",
 	"content.defender_tamper":      "Open Windows Security and make sure Real-time protection and Tamper Protection are on.",
 	"rootkit.defender_disabled":    "Open Windows Security and make sure Real-time protection and Tamper Protection are on.",
 	"file.double_extension":        "Don't open files whose name hides a second extension (like invoice.pdf.exe); delete the download it came from.",
@@ -134,7 +144,7 @@ func RuleSteps(f *model.Finding) []string {
 			steps = append(steps, s)
 		}
 	}
-	if !f.HasRule("sig.eicar") {
+	if !f.HasRule("sig.eicar") && f.Kind != "network" {
 		for _, s := range genericSteps() {
 			if !slices.Contains(steps, s) {
 				steps = append(steps, s)
@@ -160,8 +170,11 @@ func RuleVerdict(f *model.Finding, cfg *config.Config) model.Verdict {
 	}
 	if top == nil && len(hs) > 0 {
 		top = &hs[0]
-		if f.Kind == "rootkit" {
+		switch f.Kind {
+		case "rootkit":
 			name, cat = "System protection tampered with", "rootkit"
+		case "network":
+			name = "Network interception"
 		}
 	}
 	var reasons []string

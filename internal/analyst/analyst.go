@@ -88,6 +88,11 @@ How to judge:
 	`AMSI or quarantine flags; Defender exclusions for temp folders; hosts-file hijacks; disguised names like "invoice.pdf.exe"; ` +
 	`hidden processes or services; code injection (DYLD_INSERT_LIBRARIES, AppInit_DLLs, IFEO debuggers); checking for virtual ` +
 	`machines; heavily encoded payloads that are decoded and executed; deleting backups or shadow copies.
+- Findings of kind "network" describe the local network or DNS, not a program: a device answering for the router (ARP ` +
+	`spoofing), DNS servers that send sign-in sites to private addresses or answer names that don't exist, domains whose ` +
+	`lookups go to their own DNS server. Weigh the innocent explanations (a hotel or café sign-in page, an internet provider's ` +
+	`ad redirect, a VPN's or company's split DNS, a replaced router) against the evidence; a device that shares the router's ` +
+	`hardware address, or a router address that changes while the computer stays connected, is strong evidence of interception.
 - The EICAR string is a harmless antivirus test file: verdict malicious, category test_file, and say so.
 - Use "suspicious" when the evidence is genuinely mixed; use "benign" when a legitimate explanation is clearly better supported. ` +
 	`Calibrate confidence: 0.9+ only when the evidence is unambiguous.
