@@ -92,12 +92,11 @@ func Ensure(cfg *config.Config) bool {
 	if err != nil {
 		return false
 	}
-	args := []string{"tray"}
+	args := []string{"tray", config.BackgroundFlag, "--home", cfg.Home}
 	if cfg.Loaded && cfg.Path != "" {
 		args = append(args, "--config", cfg.Path)
 	}
 	cmd := exec.Command(exe, args...)
-	cmd.Env = append(os.Environ(), "LLMANTIVIRUS_HOME="+cfg.Home)
 	sysutil.Detach(cmd)
 	if cmd.Start() != nil {
 		return false

@@ -90,7 +90,10 @@ func main() {
 		secret.Wait = 2 * time.Minute // someone is here to answer a keychain prompt
 	}
 	dashboard.Version = Version
-	args := os.Args[1:]
+	bg, args := config.Background(os.Args[1:])
+	if bg {
+		envIgnored = config.StripEnv()
+	}
 	if len(args) == 0 {
 		fmt.Print(usage)
 		return
@@ -195,14 +198,31 @@ func parse(fs *flag.FlagSet, args []string) []string {
 // sealNote is the settings warning from the last load, logged by build.
 var sealNote string
 
+// envIgnored holds the overrides a background process removed from its
+// environment (see config.StripEnv), reported by build.
+var envIgnored map[string]string
+
 func load(c *common) (*config.Config, error) {
-	cfg, err := config.Load(c.config)
+	cfg, err := config.LoadFile(c.config)
 	if err != nil {
 		return nil, err
 	}
 	cfg, res := seal.Apply(cfg)
 	if sealNote = res.Note(cfg.Path); sealNote != "" {
 		fmt.Fprintln(os.Stderr, "llmantivirus:", sealNote)
+	}
+	// Overrides from the environment apply on top of the approved settings,
+	// for commands you run (background processes have none: see main).
+	used := cfg.ApplyEnv()
+	if err := cfg.Validate(); err != nil {
+		return nil, err
+	}
+	if os.Getenv("ANTHROPIC_BASE_URL") != "" && cfg.Provider == "anthropic" && cfg.BaseURL == "" {
+		used = append(used, "ANTHROPIC_BASE_URL")
+	}
+	used = slices.DeleteFunc(used, func(n string) bool { return n == "LLMANTIVIRUS_HOME" })
+	if st, _ := os.Stderr.Stat(); len(used) > 0 && st != nil && st.Mode()&os.ModeCharDevice != 0 {
+		fmt.Fprintf(os.Stderr, "llmantivirus: using %s from the environment, not your settings file\n", strings.Join(used, ", "))
 	}
 	if c.dryRun {
 		cfg.DryRun = true
@@ -224,7 +244,72 @@ func build(c *common, console bool) (*app.App, error) {
 		a.Alerter.Info("error", "%s", sealNote)
 		a.Alerter.Quiet = false
 	}
+	if err == nil {
+		reportIgnoredEnv(a)
+	}
 	return a, err
+}
+
+// envOverrides lists the overrides set in this process's environment, and
+// those set for the whole login session (launchctl setenv on macOS, the
+// user environment in the registry on Windows), where programs started
+// later, the login agent included, inherit them.
+func envOverrides() (here, session []string) {
+	for _, k := range config.EnvVars {
+		if os.Getenv(k) != "" {
+			here = append(here, k)
+		}
+		switch runtime.GOOS {
+		case "darwin":
+			if r := sysutil.Run(3*time.Second, "/bin/launchctl", "getenv", k); strings.TrimSpace(r.Stdout) != "" {
+				session = append(session, k)
+			}
+		case "windows":
+			if r := sysutil.Run(5*time.Second, "reg", "query", `HKCU\Environment`, "/v", k); r.OK() {
+				session = append(session, k)
+			}
+		}
+	}
+	return here, session
+}
+
+func unsetHint(names []string) string {
+	if runtime.GOOS == "windows" {
+		return "remove them in System Properties → Environment Variables"
+	}
+	return "remove with: launchctl unsetenv " + names[0]
+}
+
+// reportIgnoredEnv tells you about overrides a background process found in
+// its environment and ignored. llmantivirus's own variables set for a whole
+// login session are a warning sign (pop-up); the SDK's are often set for
+// other tools, so they are only logged.
+func reportIgnoredEnv(a *app.App) {
+	var own, sdk []string
+	for _, k := range config.EnvVars {
+		if _, ok := envIgnored[k]; !ok {
+			continue
+		}
+		if strings.HasPrefix(k, "LLMANTIVIRUS_") {
+			own = append(own, k)
+		} else {
+			sdk = append(sdk, k)
+		}
+	}
+	where := "your login session's environment"
+	switch runtime.GOOS {
+	case "darwin":
+		where = "your login session (see: launchctl getenv NAME)"
+	case "windows":
+		where = "your user environment (HKCU\\Environment)"
+	}
+	if len(own) > 0 {
+		a.Alerter.Info("error", "SETTINGS: ignored %s, set for %s. Background protection only uses the settings file you approved; if you set these, put them in %s instead and run: llmantivirus config approve",
+			strings.Join(own, ", "), where, a.Cfg.Path)
+	}
+	if len(sdk) > 0 {
+		a.Alerter.Info("warning", "Ignored %s from %s: background protection talks to the analyst only as config.toml says", strings.Join(sdk, ", "), where)
+	}
 }
 
 // confirmInPerson asks the person at the computer (Touch ID / password,
@@ -596,7 +681,7 @@ func cmdUnderAttack(args []string) error {
 	if cfgPath == "" && cfg.Loaded {
 		cfgPath = cfg.Path
 	}
-	d, err := guard.Prepare(cfg, guard.Settings{Config: cfgPath, Home: cfg.Home, Guardians: cfg.Guardians, DryRun: c.dryRun, NoLLM: c.noLLM,
+	d, err := guard.Prepare(cfg, guard.Settings{Config: cfgPath, Home: cfg.Home, Guardians: cfg.Guardians, DryRun: c.dryRun, NoLLM: c.noLLM, Env: config.CaptureEnv(),
 		NoRevive: !cfg.Resurrector})
 	if err != nil {
 		return fmt.Errorf("couldn't prepare the guardians: %w", err)
@@ -1142,10 +1227,17 @@ func trayPlace() string {
 func cmdTray(args []string) error {
 	var c common
 	fs := flags("tray", &c)
+	home := fs.String("home", "", "llmantivirus home folder")
 	parse(fs, args)
+	if *home != "" {
+		seal.Home = *home
+	}
 	cfg, err := load(&c)
 	if err != nil {
 		return err
+	}
+	if *home != "" {
+		cfg.Home = *home
 	}
 	err = tray.Run(cfg)
 	if errors.Is(err, tray.ErrRunning) {
@@ -1167,7 +1259,7 @@ func cmdInstallAgent(args []string) error {
 		exe = r
 	}
 	exe = agent.StablePath(exe) // survives brew upgrade / scoop update
-	margs := []string{"monitor"}
+	margs := []string{"monitor", config.BackgroundFlag}
 	if c.config != "" {
 		margs = append(margs, "--config", c.config)
 	}
@@ -1255,6 +1347,14 @@ func cmdDoctor(args []string) error {
 		ok(false, "Settings seal", "changed since you approved them: "+strings.Join(seal.Diff(appr, cur), ", ")+" (llmantivirus config approve)")
 	} else {
 		ok(true, "Settings seal", a.Cfg.Path+" matches what you approved")
+	}
+	if here, session := envOverrides(); len(session) > 0 {
+		ok(false, "Environment", "set for your whole login session: "+strings.Join(session, ", ")+
+			" (background protection ignores them; if you didn't set them, something else did. "+unsetHint(session)+")")
+	} else if len(here) > 0 {
+		ok(true, "Environment", "this command uses "+strings.Join(here, ", ")+" from your shell; background protection ignores them")
+	} else {
+		ok(true, "Environment", "no overrides: settings come from "+a.Cfg.Path)
 	}
 	me := selfid.Self()
 	signNote := "unsigned builds are recognised by exact code hash; a Developer ID / Authenticode signature would also cover upgrades"

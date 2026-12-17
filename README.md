@@ -219,7 +219,9 @@ Malware's first move is often to switch the antivirus off, or to pretend to be i
   and the approved copy of your config file. If a program edits `config.toml` to turn
   on dry run, allowlist itself or point the analyst at its own server, llmantivirus warns
   you and keeps running with the settings you approved. After editing it yourself, run
-  `llmantivirus config approve`.
+  `llmantivirus config approve`. Background protection also ignores settings and analyst
+  addresses from its environment, which another program could set for your whole login
+  session (`launchctl setenv`), and warns you if it finds any.
 - **Knowing its own code.** llmantivirus recognises its own processes by their code hash
   (the CDHash on macOS), not their name. A fake tray icon, guardian or dashboard is
   reported as an attack. Copies of llmantivirus's own binary that have been tampered
@@ -256,9 +258,13 @@ path, hash or signer permanently, add it to `allow_paths`, `allow_hashes` or
 llmantivirus reads `~/.config/llmantivirus/config.toml` (`%APPDATA%\llmantivirus\config.toml`
 on Windows), or the file in `$LLMANTIVIRUS_CONFIG` or `--config`. Every key is optional;
 [config.example.toml](config.example.toml) lists them all with their defaults. Unknown
-keys are rejected so typos don't go unnoticed. `LLMANTIVIRUS_MODE`, `LLMANTIVIRUS_MODEL`,
-`LLMANTIVIRUS_PROVIDER`, `LLMANTIVIRUS_BASE_URL` and `LLMANTIVIRUS_NO_LLM=1` override the
-file.
+keys are rejected so typos don't go unnoticed. For commands you run, `LLMANTIVIRUS_MODE`,
+`LLMANTIVIRUS_MODEL`, `LLMANTIVIRUS_PROVIDER`, `LLMANTIVIRUS_BASE_URL` and
+`LLMANTIVIRUS_NO_LLM=1` override the file. The processes llmantivirus starts on its own (the
+login agent, the tray icon, the guardians) ignore these, and the Anthropic SDK's
+`ANTHROPIC_BASE_URL`, because another program could set them for your whole login session.
+Put settings for background protection in the file. Guardians use the overrides of the
+command that started them.
 
 Data (incidents, the quarantine vault, the event log) lives in
 `~/Library/Application Support/llmantivirus` on macOS, `%LOCALAPPDATA%\llmantivirus` on
