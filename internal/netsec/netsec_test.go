@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"net/netip"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -233,7 +234,7 @@ func TestARPOtherNetworkSameAddress(t *testing.T) {
 		t.Errorf("a router seen for a week should be trusted, got %v", rules(r.Findings))
 	}
 	// And the record survives a restart.
-	w2 := NewWatcher(strings.TrimSuffix(w.path, "/network_routers.json"))
+	w2 := NewWatcher(filepath.Dir(w.path)) // not a "/" suffix: Windows paths use \
 	if len(w2.known[router]) != 2 {
 		t.Errorf("record not saved: %v", w2.known)
 	}
