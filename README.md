@@ -140,6 +140,7 @@ Most commands take `--config FILE`, `--dry-run` (decide and report, change nothi
 | Startup entries | launch agents and daemons, login hooks, cron, shell profiles | Run keys, services, scheduled tasks, Startup folder | shell profiles, hosts file |
 | Network connections and listeners | ✔ | ✔ | ✔ |
 | Remote logins | SSH | SSH and Remote Desktop | SSH |
+| Rootkit and tampering signs | hidden processes (sysctl, libproc, `ps` and a direct probe), hooked system calls, libraries that interpose system functions, kernel and system extensions, login plugins and PAM modules, added root certificates, SIP and Gatekeeper | hidden processes and services, Defender off, test-signing | — |
 | Firewall containment | pf | Windows Firewall | — |
 | Tray icon with pop-up alerts | menu bar | notification area | — |
 | Confirming in person | Touch ID or your password | Windows Hello | polkit |
