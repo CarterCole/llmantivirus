@@ -16,7 +16,10 @@ import (
 	"github.com/CarterCole/llmantivirus/internal/sysutil"
 )
 
-const toolName = "ps"
+const (
+	toolName = "ps"
+	altName  = "libproc"
+)
 
 func toolPIDs() map[int]bool {
 	r := sysutil.Run(10*time.Second, "/bin/ps", "-axo", "pid=")
@@ -74,6 +77,11 @@ func platformChecks() []model.Finding {
 	out = append(out, kextFindings()...)
 	out = append(out, dyldProcessFindings()...)
 	out = append(out, pamFindings()...)
+	out = append(out, syscallHookFindings()...)
+	out = append(out, interposeFindings()...)
+	out = append(out, authPluginFindings()...)
+	out = append(out, systemExtensionFindings()...)
+	out = append(out, trustedRootFindings()...)
 	return out
 }
 

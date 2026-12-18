@@ -93,8 +93,10 @@ llmantivirus eicar
 ```
 
 Scan once: processes, startup entries, network, router and DNS, rootkit signs, remote
-logins and the watched folders. The exit code is 2 if a threat was found, 1 for suspicious items and 0
-when clean:
+logins and the watched folders. The exit code is 2 if a threat was found, 1 for suspicious
+items and 0 when clean. Whatever is found counts whether or not it was removed, so
+`--dry-run` and `--json` scans exit the same way. A scan that can't start (a bad setting or
+flag) also exits 1, with the reason on stderr and, with `--json`, nothing on stdout:
 
 ```bash
 llmantivirus scan
@@ -143,6 +145,7 @@ Most commands take `--config FILE`, `--dry-run` (decide and report, change nothi
 | Network connections and listeners | ✔ | ✔ | ✔ |
 | Router and DNS | router address as recorded at connect time¹, DNS answers, `/etc/resolver` | live ARP table, DNS answers, NRPT rules | live ARP table, DNS answers, dnsmasq |
 | Remote logins | SSH | SSH and Remote Desktop | SSH |
+| Rootkit and tampering signs | hidden processes (sysctl, libproc, `ps` and a direct probe), hooked system calls, libraries that interpose system functions, kernel and system extensions, login plugins and PAM modules, added root certificates, SIP and Gatekeeper | hidden processes and services, Defender off, test-signing | — |
 | Firewall containment | pf | Windows Firewall | — |
 | Tray icon with pop-up alerts | menu bar | notification area | — |
 | Confirming in person | Touch ID or your password | Windows Hello | polkit |
