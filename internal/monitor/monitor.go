@@ -1,6 +1,6 @@
 // Package monitor is continuous protection: it watches new processes, new
-// network listeners and connections, startup entries, rootkit signs, new
-// files in the watched folders and newly mounted disks.
+// network listeners and connections, the router and DNS, startup entries,
+// rootkit signs, new files in the watched folders and newly mounted disks.
 package monitor
 
 import (
@@ -22,6 +22,7 @@ import (
 	"github.com/CarterCole/llmantivirus/internal/collect"
 	"github.com/CarterCole/llmantivirus/internal/config"
 	"github.com/CarterCole/llmantivirus/internal/model"
+	"github.com/CarterCole/llmantivirus/internal/netsec"
 	"github.com/CarterCole/llmantivirus/internal/persist"
 	"github.com/CarterCole/llmantivirus/internal/rootkit"
 	"github.com/CarterCole/llmantivirus/internal/rules"
@@ -119,6 +120,7 @@ func (m *Monitor) Run(ctx context.Context) {
 	}
 	if m.cfg.ScanNetwork {
 		start("network", m.networkLoop)
+		start("router and DNS", m.lanLoop)
 	}
 	if m.cfg.ScanPersistence {
 		start("persistence", m.persistenceLoop)
@@ -292,6 +294,22 @@ func (m *Monitor) networkLoop(ctx context.Context) {
 			}
 		}
 		first = false
+	})
+}
+
+// lanLoop watches the router's hardware address (ARP spoofing) and the
+// DNS settings every 30 seconds, and asks the DNS servers test questions
+// when they change or every half hour.
+func (m *Monitor) lanLoop(ctx context.Context) {
+	w := netsec.NewWatcher(m.cfg.Home)
+	secs := 30.0
+	if m.cfg.UnderAttack {
+		secs = 10
+	}
+	every(ctx, secs, func() {
+		for _, f := range w.Check(ctx, time.Now(), false).Findings {
+			m.Enqueue(f)
+		}
 	})
 }
 

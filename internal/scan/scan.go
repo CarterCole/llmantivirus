@@ -1,5 +1,6 @@
 // Package scan runs on-demand scans of processes, persistence, sockets,
-// rootkit checks and files, and feeds the findings through the engine.
+// the router and DNS, rootkit checks and files, and feeds the findings
+// through the engine.
 package scan
 
 import (
@@ -21,6 +22,7 @@ import (
 	"github.com/CarterCole/llmantivirus/internal/collect"
 	"github.com/CarterCole/llmantivirus/internal/fileinfo"
 	"github.com/CarterCole/llmantivirus/internal/model"
+	"github.com/CarterCole/llmantivirus/internal/netsec"
 	"github.com/CarterCole/llmantivirus/internal/persist"
 	"github.com/CarterCole/llmantivirus/internal/rootkit"
 	"github.com/CarterCole/llmantivirus/internal/rules"
@@ -216,6 +218,10 @@ func Collect(a *app.App, paths []string, o Options, rep *Report) []*model.Findin
 		rep.Persistence = len(items)
 		out = append(out, parallel(items, 8, func(it persist.Item) *model.Finding { return a.Detector.CheckPersistence(it, procs) })...)
 	}
+	if o.Network {
+		say("Checking the router and DNS for interception (ARP spoofing, DNS hijacking and redirects)…")
+		out = append(out, netsec.NewWatcher(a.Cfg.Home).Check(context.Background(), time.Now(), true).Findings...)
+	}
 	if o.Rootkit {
 		say("Looking for rootkits and disabled protections…")
 		for _, f := range rootkit.Check() {
@@ -250,7 +256,7 @@ func Collect(a *app.App, paths []string, o Options, rep *Report) []*model.Findin
 	return out
 }
 
-var priority = map[string]int{model.KindPersistence: 0, "rootkit": 1, model.KindProcess: 2, model.KindListener: 2, model.KindFile: 3}
+var priority = map[string]int{model.KindPersistence: 0, "rootkit": 1, netsec.Kind: 1, model.KindProcess: 2, model.KindListener: 2, model.KindFile: 3}
 
 // Alive reports whether an artifact still exists.
 func Alive(x model.Artifact) bool {

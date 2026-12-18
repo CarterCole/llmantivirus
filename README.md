@@ -5,7 +5,8 @@
 # llmantivirus
 
 An antivirus and threat monitor that uses an LLM to judge what it finds. llmantivirus watches
-your processes, startup entries, network connections, remote logins and download folders.
+your processes, startup entries, network connections, router and DNS, remote logins and
+download folders.
 When something looks wrong it stops it, moves it into a reversible quarantine, cuts it off
 the network, and tells you what it did and what you should do next.
 
@@ -91,11 +92,11 @@ Check that detection and quarantine work, using the harmless EICAR test file:
 llmantivirus eicar
 ```
 
-Scan once: processes, startup entries, network, rootkit signs, remote logins and the
-watched folders. The exit code is 2 if a threat was found, 1 for suspicious items and 0
-when clean. Whatever is found counts whether or not it was removed, so `--dry-run` and
-`--json` scans exit the same way. A scan that can't start (a bad setting or flag) also
-exits 1, with the reason on stderr and, with `--json`, nothing on stdout:
+Scan once: processes, startup entries, network, router and DNS, rootkit signs, remote
+logins and the watched folders. The exit code is 2 if a threat was found, 1 for suspicious
+items and 0 when clean. Whatever is found counts whether or not it was removed, so
+`--dry-run` and `--json` scans exit the same way. A scan that can't start (a bad setting or
+flag) also exits 1, with the reason on stderr and, with `--json`, nothing on stdout:
 
 ```bash
 llmantivirus scan
@@ -125,6 +126,7 @@ llmantivirus install-agent
 | `llmantivirus incidents [list\|show\|approve\|dismiss\|revert] ID` | Review incidents and act on them. |
 | `llmantivirus quarantine [list\|restore\|purge] ID` | Manage the quarantine vault. |
 | `llmantivirus network [status\|block\|unblock\|close-port\|open-port\|isolate\|reconnect\|clear]` | Firewall blocks and isolation. |
+| `llmantivirus network check [--json]` | The router and DNS: ARP spoofing, DNS hijacking and redirects, rebinding protection. |
 | `llmantivirus signers [--all]` | Who signed each running program. |
 | `llmantivirus config [show\|approve]` | The settings file, and approving your changes to it. |
 | `llmantivirus open [ID]` | Open the dashboard, or an incident's report. |
@@ -141,12 +143,34 @@ Most commands take `--config FILE`, `--dry-run` (decide and report, change nothi
 | Processes, files, signatures and rules | ✔ | ✔ | ✔ |
 | Startup entries | launch agents and daemons, login hooks, cron, shell profiles | Run keys, services, scheduled tasks, Startup folder | shell profiles, hosts file |
 | Network connections and listeners | ✔ | ✔ | ✔ |
+| Router and DNS | router address as recorded at connect time¹, DNS answers, `/etc/resolver` | live ARP table, DNS answers, NRPT rules | live ARP table, DNS answers, dnsmasq |
 | Remote logins | SSH | SSH and Remote Desktop | SSH |
 | Rootkit and tampering signs | hidden processes (sysctl, libproc, `ps` and a direct probe), hooked system calls, libraries that interpose system functions, kernel and system extensions, login plugins and PAM modules, added root certificates, SIP and Gatekeeper | hidden processes and services, Defender off, test-signing | — |
 | Firewall containment | pf | Windows Firewall | — |
 | Tray icon with pop-up alerts | menu bar | notification area | — |
 | Confirming in person | Touch ID or your password | Windows Hello | polkit |
 | Key storage | login keychain | DPAPI | file (0600) |
+
+The router and DNS checks look for interception on the network you're connected to:
+
+- **ARP spoofing**: another device answering from the router's hardware address, or the
+  router's address changing while you stay connected or since the network connected.
+  A router address never seen before on this network is only noted: a café's router can
+  share your home router's address.
+- **DNS hijacking**: each DNS server is asked test questions directly (skipping the hosts
+  file). It's flagged if it sends sign-in sites (Google, Apple, Microsoft, GitHub) to a
+  private address, or answers names that don't exist.
+- **Per-domain DNS redirects**: a domain whose lookups go to their own DNS server. Sign-in,
+  update and banking sites, and whole top-level domains like `.com`, are flagged; VPN,
+  company and `.local` domains are normal. A redirect file in `/etc/resolver` can be
+  quarantined.
+- **DNS rebinding protection**: whether your DNS servers pass on private addresses for
+  public names. That isn't an attack, so it's reported by `network check` and `doctor`
+  rather than raised as an alert.
+
+¹ macOS hides the live ARP table from programs without Local Network access, so on a Mac
+llmantivirus checks the router's address as recorded when the network connected. A device
+that starts posing as the router later is seen after you reconnect.
 
 ## How it decides
 
@@ -310,6 +334,11 @@ sending, llmantivirus redacts private keys, API tokens, JWTs, bearer tokens, pas
 URLs and `password=`-style assignments, and replaces your home folder with `~` and your
 username with `<user>`. Nothing is sent for items the rules score below 40, for signature
 matches, or with `use_llm = false`.
+
+The router and DNS checks send a few DNS questions to your own DNS servers: a made-up
+`.com` name, four sign-in sites, and three public test names that resolve to private
+addresses (`localtest.me`, `sslip.io`, `nip.io`): in the background, every half hour and when
+the DNS servers change.
 
 ## Development
 
