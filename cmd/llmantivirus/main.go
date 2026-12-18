@@ -158,10 +158,21 @@ func main() {
 		err = fmt.Errorf("unknown command %q (try: llmantivirus help)", cmd)
 	}
 	if err != nil {
+		var st exitStatus
+		if errors.As(err, &st) {
+			os.Exit(int(st))
+		}
 		fmt.Fprintln(os.Stderr, "llmantivirus:", err)
 		os.Exit(1)
 	}
 }
+
+// exitStatus is an error that only sets the exit code: a command's result
+// (scan's "threat found") or a failure already reported. main exits with
+// it and prints nothing.
+type exitStatus int
+
+func (e exitStatus) Error() string { return "exit status " + strconv.Itoa(int(e)) }
 
 // ------------------------------------------------------------------ common
 
@@ -183,12 +194,20 @@ func flags(name string, c *common) *flag.FlagSet {
 
 // parse lets flags come after positional arguments too.
 func parse(fs *flag.FlagSet, args []string) []string {
+	pos, _ := parseArgs(fs, args) // flags' sets exit on a bad flag, so there is no error
+	return pos
+}
+
+// parseArgs is parse for a flag set that returns its errors.
+func parseArgs(fs *flag.FlagSet, args []string) ([]string, error) {
 	var pos []string
 	for {
-		_ = fs.Parse(args)
+		if err := fs.Parse(args); err != nil {
+			return pos, err
+		}
 		args = fs.Args()
 		if len(args) == 0 {
-			return pos
+			return pos, nil
 		}
 		pos = append(pos, args[0])
 		args = args[1:]
@@ -540,12 +559,36 @@ func adminHint() string {
 
 // -------------------------------------------------------------------- scan
 
+// scanExit is scan's exit code: 2 if it found a threat (a malicious
+// verdict), 1 for suspicious items only, 0 when clean. What it found counts
+// whether or not it was removed, so a dry run exits the same way.
+func scanExit(incs []*model.Incident) int {
+	code := 0
+	for _, inc := range incs {
+		switch inc.Verdict.Verdict {
+		case "malicious":
+			return 2
+		case "benign":
+		default: // suspicious, or any other verdict that still made an incident
+			code = 1
+		}
+	}
+	return code
+}
+
 func cmdScan(args []string) error {
 	var c common
 	fs := flags("scan", &c)
+	fs.Init("scan", flag.ContinueOnError) // the flag package's exit 2 would read as "threat found"
 	quick := fs.Bool("quick", false, "only processes, startup entries, network and Downloads")
 	noFiles := fs.Bool("no-files", false, "skip the file scan")
-	paths := parse(fs, args)
+	paths, err := parseArgs(fs, args)
+	if errors.Is(err, flag.ErrHelp) {
+		return nil
+	}
+	if err != nil {
+		return exitStatus(1) // the flag package printed what was wrong
+	}
 	a, err := build(&c, !c.jsonOut)
 	if err != nil {
 		return err
@@ -573,9 +616,16 @@ func cmdScan(args []string) error {
 	rep := scan.Run(ctx, a, paths, scan.Options{Processes: a.Cfg.ScanProcesses, Persistence: a.Cfg.ScanPersistence,
 		Network: a.Cfg.ScanNetwork, Rootkit: a.Cfg.ScanRootkit && !*quick, Volumes: !*quick && !*noFiles,
 		Logins: a.Cfg.ScanLogins && !*quick, Progress: say})
+	var result error
+	if code := scanExit(rep.Incidents); code != 0 {
+		result = exitStatus(code)
+	}
 	if c.jsonOut {
-		return json.NewEncoder(os.Stdout).Encode(map[string]any{"processes": rep.Processes, "startup_entries": rep.Persistence,
-			"files": rep.Files, "findings": len(rep.Findings), "incidents": rep.Incidents})
+		if err := json.NewEncoder(os.Stdout).Encode(map[string]any{"processes": rep.Processes, "startup_entries": rep.Persistence,
+			"files": rep.Files, "findings": len(rep.Findings), "incidents": rep.Incidents}); err != nil {
+			return err
+		}
+		return result
 	}
 	fmt.Printf("\nChecked %d processes, %d startup entries, %d remote login attempts and %d files in %s.\n", rep.Processes, rep.Persistence, rep.Logins, rep.Files,
 		rep.Finished.Sub(rep.Started).Round(100*time.Millisecond))
@@ -584,7 +634,7 @@ func cmdScan(args []string) error {
 		return nil
 	}
 	fmt.Printf("%d incident(s). Review with: llmantivirus incidents\n", len(rep.Incidents))
-	return nil
+	return result
 }
 
 // ----------------------------------------------------------------- monitor

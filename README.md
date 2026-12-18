@@ -93,7 +93,9 @@ llmantivirus eicar
 
 Scan once: processes, startup entries, network, rootkit signs, remote logins and the
 watched folders. The exit code is 2 if a threat was found, 1 for suspicious items and 0
-when clean:
+when clean. Whatever is found counts whether or not it was removed, so `--dry-run` and
+`--json` scans exit the same way. A scan that can't start (a bad setting or flag) also
+exits 1, with the reason on stderr and, with `--json`, nothing on stdout:
 
 ```bash
 llmantivirus scan
