@@ -43,6 +43,8 @@ func scanCmd(t *testing.T, args ...string) (err error, stdout string) {
 	dir := t.TempDir()
 	out, _ := os.Create(filepath.Join(dir, "stdout"))
 	errf, _ := os.Create(filepath.Join(dir, "stderr"))
+	defer out.Close() // Windows can't delete the temp dir while these are open
+	defer errf.Close()
 	oldOut, oldErr := os.Stdout, os.Stderr
 	os.Stdout, os.Stderr = out, errf
 	defer func() { os.Stdout, os.Stderr = oldOut, oldErr }()
