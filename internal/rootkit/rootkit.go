@@ -1,7 +1,8 @@
 // Package rootkit looks for signs that something is hiding on the machine or
 // has switched off the operating system's own protections: processes that
-// only some views can see, code injected into every program, kernel
-// extensions and drivers, disabled SIP / Gatekeeper / Defender, test-signing.
+// only some views can see, hooked system calls, code injected into every
+// program, kernel and system extensions, login plugins, added root
+// certificates, disabled SIP / Gatekeeper / Defender, test-signing.
 package rootkit
 
 import (
@@ -54,20 +55,22 @@ func pidSet() map[int]bool {
 	return m
 }
 
-// hiddenProcessFindings compares three views of the process table: the
-// kernel's process list (via gopsutil), the system's own tool (ps /
-// tasklist) and probing every possible PID directly. A process that answers
-// a direct probe but is missing from both lists, twice in a row, is hiding.
+// hiddenProcessFindings compares views of the process table: the kernel's
+// process list (via gopsutil), the system's own tool (ps / tasklist), a
+// second kernel interface where the OS has one (libproc on macOS) and
+// probing every possible PID directly. A process that answers a direct probe
+// but is missing from every list, twice in a row, is hiding.
 func hiddenProcessFindings() []model.Finding {
 	api := pidSet()
 	tool := toolPIDs()
 	if api == nil || tool == nil {
 		return nil
 	}
+	alt := altPIDs() // nil where there's no second kernel interface
 	maxPID, step := pidRange(api)
 	var candidates []int
 	for pid := step; pid <= maxPID; pid += step {
-		if !api[pid] && !tool[pid] && !ignorePID(pid) && sysutil.Alive(pid) {
+		if !api[pid] && !tool[pid] && !alt[pid] && !ignorePID(pid) && sysutil.Alive(pid) {
 			candidates = append(candidates, pid)
 		}
 	}
@@ -79,17 +82,32 @@ func hiddenProcessFindings() []model.Finding {
 			fromTool = append(fromTool, pid)
 		}
 	}
-	if len(candidates) == 0 && len(fromTool) == 0 {
+	// Processes one kernel interface shows and the other hides: a hook on
+	// the process-list call.
+	var fromAlt []int
+	for pid := range alt {
+		if !api[pid] && !ignorePID(pid) {
+			fromAlt = append(fromAlt, pid)
+		}
+	}
+	if len(candidates) == 0 && len(fromTool) == 0 && len(fromAlt) == 0 {
 		return nil
 	}
 	time.Sleep(700 * time.Millisecond)
-	api2, tool2 := pidSet(), toolPIDs()
+	api2, tool2, alt2 := pidSet(), toolPIDs(), altPIDs()
 	var out []model.Finding
 	for _, pid := range candidates {
-		if api2[pid] || tool2[pid] || !sysutil.Alive(pid) {
+		if api2[pid] || tool2[pid] || alt2[pid] || !sysutil.Alive(pid) {
 			continue
 		}
 		out = append(out, hiddenFinding(pid, "is invisible to both the process list and "+toolName,
+			"rootkit.hidden_process", 75))
+	}
+	for _, pid := range fromAlt {
+		if api2[pid] || !alt2[pid] {
+			continue
+		}
+		out = append(out, hiddenFinding(pid, "is missing from the kernel's process list but "+altName+" still shows it",
 			"rootkit.hidden_process", 75))
 	}
 	for _, pid := range fromTool {

@@ -17,7 +17,13 @@ import (
 	"github.com/CarterCole/llmantivirus/internal/sysutil"
 )
 
-const toolName = "tasklist"
+const (
+	toolName = "tasklist"
+	altName  = ""
+)
+
+// altPIDs: Windows has no second process-list interface checked here.
+func altPIDs() map[int]bool { return nil }
 
 func toolPIDs() map[int]bool {
 	r := sysutil.Run(20*time.Second, "tasklist.exe", "/fo", "csv", "/nh")
